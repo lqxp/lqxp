@@ -1,0 +1,18 @@
+[package]
+name = "qxp-wire"
+version = "0.1.0"
+description = "Normative record framing of the qxp.2 protocol: bounded, allocation-free decoder and tier-padded encoder"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+proptest = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

@@ -1,0 +1,118 @@
+# `cargo nextest run` settings of the gates.
+#
+# The run lasts at least as long as its longest test, and a long test
+# started last adds its whole time to the run: the slowest tests start
+# first. Times in seconds from the full runs (debug /
+# release); refresh the lists when a test changes tier.
+
+[profile.default]
+# Reported slow after a minute, killed as hung after 15.
+slow-timeout = { period = "60s", terminate-after = 15 }
+
+# The three groups of 128 devices hold 1.6 to 2.6 GB each (peak RSS)
+# and run 4 tokio workers plus the rayon pool
+# of OpenMLS: at most two at once, each counted as 4 test threads. All
+# three at once with the rest of the suite filled the 8 GiB memory cap of
+# the build server's user slice; every process then stalled in reclaim,
+# up to 7.8 s in one 35 ms commit, and the timings these tests check
+# failed.
+[test-groups]
+big-groups = { max-threads = 2 }
+
+# Both check a delay of the feed hub while many deposits wait: beside
+# fifteen other tests the wait for the disk, not the hub, went past the
+# limit (p95 5.4 s; `Unavailable`) on three unrelated branches. They run
+# alone; their limits do not change.
+[[profile.default.overrides]]
+filter = '''package(qxp-planes) & (
+    (test(=delivery::a_200_message_burst_is_acknowledged_within_seconds_with_shaping_on))
+    | (test(=deposit_race::raced_deposits_spend_each_token_once_and_keep_the_feed_contiguous))
+)'''
+threads-required = "num-test-threads"
+
+# 2454/651, 1100/742, 954/409.
+[[profile.default.overrides]]
+filter = 'package(qxp-planes) & test(/^groups::(room_delivery_tails_with_real_clients|room_sizes_and_commit_cost_up_to_the_cap|a_group_of_128_devices_refuses_the_129th)$/)'
+priority = 100
+slow-timeout = { period = "300s", terminate-after = 16 }
+test-group = "big-groups"
+threads-required = 4
+
+# 624/503.
+[[profile.default.overrides]]
+filter = 'package(qxp-planes) & test(=files::storage_and_traffic_of_a_10_mb_file)'
+priority = 90
+slow-timeout = { period = "120s", terminate-after = 12 }
+
+# 402/58, 338/106, 303/63, 212/109.
+[[profile.default.overrides]]
+filter = '''package(qxp-planes) & (
+    (test(=core_d35::entries_are_one_per_conversation_and_live_epoch))
+    | (test(=idle_budget::receipts_leave_the_idle_budget_unchanged))
+)'''
+priority = 80
+slow-timeout = { period = "120s", terminate-after = 8 }
+
+# Over two minutes in debug or 50 s in release.
+[[profile.default.overrides]]
+filter = '''
+    (package(qxp-core) & test(/^(mls::tests::cache_and_cbor_storage_give_the_outputs_of_json_storage|feed::tests::a_checkpoint_verified_once_is_taken_as_before|group::tests::self_updates_repair_the_tree_and_shrink_removals|client::bench::tests::cached_groups_and_in_place_blobs_match_the_stored_state)$/))
+    | (package(qxp-pons) & test(=four_video_senders_reach_every_receiver_for_two_minutes))
+    | (package(qxp-planes) & (
+        (test(=key_revocation::a_revoked_key_stays_refused_past_the_old_list_cap))
+        | (test(/^p4_exit::exit_(wipe_and_restore_from_the_words|pairing_enrolment_and_removal)$/))
+        | (test(=key_transparency::a_peer_device_its_household_did_not_log_is_caught))
+        | (test(/^resilience::(emergency_rotation_refuses_old_tokens_and_clients_recover|tokens_of_a_rotated_generation_are_never_spent)$/))
+        | (test(=profiles::a_full_and_a_bare_profile_send_the_same_envelopes))
+        | (test(=channel_cost::channel_bytes_per_post_and_catch_up_from_leaf_zero))
+        | (test(=household_lifecycle::a_stolen_laptop_is_removed_and_alice_comes_back_from_her_words))
+        | (test(=p3_exit::exit_group_timer_one_minute))
+        | (test(=p2_exit::exit_reconnects_across_a_slot_boundary_are_not_linked))
+        | (test(=typing::signal_tokens_of_a_rotated_generation_are_never_spent))
+        | (test(/^idle_budget::an_idle_client_stays_within_the_data_budget/))
+        | (test(=stolen_state::a_stolen_state_reads_until_the_next_self_update_only))
+        | (test(=attachments::a_25_mb_video_plays_while_it_downloads))
+    ))
+'''
+priority = 50
+
+# Heavy tests: minutes each, or the memory of 128-device
+# groups. They run in the nightly profile and before every release, not at
+# every merge. None is deleted or weakened: `--profile nightly` runs them all.
+#
+#   merge   = everything but HEAVY      (per-merge gate, release-test build)
+#   nightly = everything incl. HEAVY    (debug suite and release-test suite)
+#   heavy   = HEAVY only                (`cargo nextest run --profile heavy`)
+#
+# Per-merge gate:
+#   cargo nextest run --profile merge --cargo-profile release-test --workspace
+# Nightly / release:
+#   cargo nextest run --profile nightly --workspace                              (debug)
+#   cargo nextest run --profile nightly --cargo-profile release-test --workspace
+# The filterset is repeated in the `default-filter` of `merge` and `heavy`
+# (nextest has no variables); edit all three places together.
+
+[profile.nightly]
+inherits = "default"
+
+[profile.merge]
+inherits = "default"
+default-filter = '''not (
+    (package(qxp-planes) & test(/^groups::(room_delivery_tails_with_real_clients|room_sizes_and_commit_cost_up_to_the_cap|a_group_of_128_devices_refuses_the_129th|group_sends_through_network_cuts_reach_every_member)$/))
+    | (package(qxp-planes) & test(=files::storage_and_traffic_of_a_10_mb_file))
+    | (package(qxp-planes) & test(=core_d35::entries_are_one_per_conversation_and_live_epoch))
+    | (package(qxp-planes) & test(=idle_budget::an_idle_client_stays_within_the_data_budget_under_three_witnesses))
+    | (package(qxp-planes) & test(=delivery::a_200_message_burst_is_acknowledged_within_seconds_with_shaping_on))
+    | (package(qxp-pons) & test(=four_video_senders_reach_every_receiver_for_two_minutes))
+)'''
+
+[profile.heavy]
+inherits = "default"
+default-filter = '''
+    (package(qxp-planes) & test(/^groups::(room_delivery_tails_with_real_clients|room_sizes_and_commit_cost_up_to_the_cap|a_group_of_128_devices_refuses_the_129th|group_sends_through_network_cuts_reach_every_member)$/))
+    | (package(qxp-planes) & test(=files::storage_and_traffic_of_a_10_mb_file))
+    | (package(qxp-planes) & test(=core_d35::entries_are_one_per_conversation_and_live_epoch))
+    | (package(qxp-planes) & test(=idle_budget::an_idle_client_stays_within_the_data_budget_under_three_witnesses))
+    | (package(qxp-planes) & test(=delivery::a_200_message_burst_is_acknowledged_within_seconds_with_shaping_on))
+    | (package(qxp-pons) & test(=four_video_senders_reach_every_receiver_for_two_minutes))
+'''

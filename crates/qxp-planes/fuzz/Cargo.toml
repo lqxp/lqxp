@@ -1,0 +1,41 @@
+[package]
+name = "qxp-planes-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+qxp-planes = { path = ".." }
+qxp-core = { path = "../../qxp-core" }
+qxp-wire = { path = "../../qxp-wire" }
+axum = { version = "0.7", default-features = false }
+zeroize = "1"
+
+# Standalone: not part of the server workspace (needs nightly + libFuzzer).
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "first_flight"
+path = "fuzz_targets/first_flight.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rpc_request"
+path = "fuzz_targets/rpc_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "db_backup"
+path = "fuzz_targets/db_backup.rs"
+test = false
+doc = false
+bench = false

@@ -2,7 +2,9 @@
 
 <picture><source media="(max-width: 600px)" srcset=".github/assets/picture-phone.png"><img src=".github/assets/picture.png" alt="Guichet. Opens your account and your session. It never handles a message. Poste. Carries encrypted messages and files. No account is written on them. Vitrine. Keeps a public log of keys and releases. Lines are added, never removed. Studio. Lets the devices in a call find each other. It is given no account. Pons. Relays the voice and video of a call. It holds no key to open them." width="100%"></picture>
 
-The server of QxChat. It carries messages it cannot read.
+Work in progress, not reviewed yet: do not use it for anything that matters.
+
+The server of QxChat, and the core every client shares. It carries messages it cannot read.
 
 <picture><source media="(max-width: 600px)" srcset=".github/assets/protocols-phone.png"><img src=".github/assets/protocols.png" alt="The protocols of QxChat: Porta, Ancora, Concordia, Imago, Insigne, Pactum, Orbis, Velum, Sarcina, Susurrus, Aurora, Kêr, Rostra, Via, Cursus, Obolus, Sigillum, Lumen, Vigil. Each is explained in the text below." width="100%"></picture>
 
@@ -33,8 +35,13 @@ Their names are Latin, except Kêr, which is Breton.
 
 </details>
 
-<img src=".github/assets/qxp.png" alt="qxp" width="100%">
+```sh
+cargo build --workspace --locked
+cargo run -p qxp-planes --bin qxp -- --help
+```
 
-`qxp` sets up your server and checks it.
+`deploy/production` holds the files to run it with Docker Compose.
 
-QxChat 2.0 will be published here, under AGPL-3.0. Until then, the code here is version 1. [Follow it](https://getqxchat.com) · [Discord](https://discord.wf/qxchat)
+`alpha` is this branch: every change arrives here, one commit at a time. `main` is the stable version.
+
+[AGPL-3.0](./LICENSE), Copyright (C) 2026 QxChat. [Contribute](./CONTRIBUTING.md).

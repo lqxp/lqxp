@@ -1,101 +1,41 @@
+# Configuration of `qxp-web` (the QxChat web server). Copy to
+# files/config.custom.toml (gitignored) and adjust. Unknown sections and keys
+# are refused.
+
 [api]
 
+# Listen address ("" = 0.0.0.0) and port.
 domain = ""
-publicDomain = "qxp.example.com"
 port = 4560
+# Public host name, used for the origin in /app/runtime-config.json when the
+# request carries no usable Host header.
+publicDomain = "qxp.example.com"
+
+# qxp.2 offered to the web client. Generate the file on the planes host with
+# `qxp-planes client-config --config planes.toml --ws-base wss://<planes host>
+# --vitrine-base https://<vitrine host> > qxp2-client.json` and add this
+# server's public origin to the planes' `allowed_origins`.
+# The file is validated at startup (an invalid file stops the server); its
+# endpoints and pinned keys are published in /app/runtime-config.json and the
+# planes' origins are added to the CSP connect-src. Unset: qxp.2 not offered.
+[qxp2]
+# clientConfig = "files/qxp2-client.json"
 
 [web]
 
-repo = "https://github.com/lqxp/client.git"
-directory = "web"
-fresh = true
-tag = ""
+# Signed web release served under /app/*.
+source = "release"
+version = "1.21.0"
+publicKey = "RWT...minisign public key..."
+slhPublicKey = "...base64 SLH-DSA release key (qxp web release-keygen)..."
+# directory = "web"      # releases go to <directory>/releases/
+# sha256 = ""            # optional archive pin
+# keep = 3
+# releaseUrl = "https://example.org/releases/qxchat-web-{version}.tar"
+# extraConnectSrc = []   # e.g. ["https://guichet.example.org", "wss://poste.example.org"]
 
 [network]
 
-heartbeatInterval = 3000
 latestVersion = ""
 publicDir = "web/dist"
 webchatIndex = "index.html"
-uploadDir = "files/uploads"
-uploadPublicBase = "/app/uploads"
-
-[rtc]
-
-relayOnly = true
-
-# ── TURN via environment (Docker / CI friendly) ──────────────────────
-# files/config.custom.toml is gitignored on purpose (TURN credential inside),
-# so images never carry it. As an alternative to the file below, export:
-#   QXP_TURN_URLS="turn:relay.example:3478?transport=udp,turns:relay.example:5349?transport=tcp"
-#   QXP_TURN_USERNAME="user"
-#   QXP_TURN_CREDENTIAL="secret"
-#   QXP_RELAY_ONLY="1"
-# Env vars win over the file. Without either source the server serves an
-# empty TURN list and clients display
-# "Calls are disabled until TURN URLs are configured."
-
-# ── Multi-server TURN (recommended) ──────────────────────────────────
-# Define one [[rtc.servers]] block per relay.  The client can choose
-# which server to use per call from the Settings > Calls panel.
-# The legacy flat fields (turnUrls / turnUsername / turnCredential)
-# are still supported and are auto-promoted to a server with id "legacy".
-#
-# defaultTurnServer = "mon-serveur"   # id of the pre-selected server
-
-[[rtc.servers]]
-id = "mon-serveur"
-label = "My TURN server"
-hint = "Self-hosted relay on your infrastructure — no IP exposed."
-turnUrls = [
-  "turn:turn.qxp.example.com:3478?transport=udp",
-  "turns:turn.qxp.example.com:5349?transport=tcp",
-]
-turnUsername = "qxp-turn"
-turnCredential = "change-me"
-
-# ── Google STUN (free, no credentials needed — STUN only, no relay) ─
-# [[rtc.servers]]
-# id = "google-stun"
-# label = "Google STUN"
-# hint = "Google public STUN — stable but your IP is exposed (no anonymous relay)."
-# turnUrls = [
-#   "stun:stun.l.google.com:19302",
-#   "stun:stun1.l.google.com:19302",
-# ]
-
-# ── Legacy flat config (still works) ─────────────────────────────────
-# turnUrls = [
-#   "turn:turn.qxp.example.com:3478?transport=udp",
-#   "turns:turn.qxp.example.com:5349?transport=tcp",
-# ]
-# turnUsername = "qxp-turn"
-# turnCredential = "change-me"
-
-[database]
-
-# kind can be "sqlite" or "postgresql".
-kind = "sqlite"
-url = "sqlite://files/qxp.sqlite"
-
-# Création de la base SQLite si le fichier est absent.
-#
-# Par défaut `false` : le serveur REFUSE de démarrer et affiche le chemin
-# absolu attendu. C'est volontaire — créer la base en silence revient à
-# démarrer « comme si plus aucun compte n'existait » : tous les logins
-# répondent « Invalid Credentials » et les nouveaux comptes reçoivent le
-# badge `early` (moins de 200 lignes dans `users`).
-#
-# Mettre `true` **uniquement** pour un premier déploiement (ou après une
-# restauration volontaire), puis repasser à `false`.
-#
-# Les chemins relatifs sont résolus depuis la racine de déploiement, fixée
-# par la variable d'environnement `QXP_ROOT` (recommandé), sinon depuis le
-# dossier de compilation gravé dans le binaire.
-createIfMissing = false
-
-[security]
-
-# Snowflake-like account IDs with administrator access.
-adminIds = []
-registerEnabled = true

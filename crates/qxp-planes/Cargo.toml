@@ -1,0 +1,118 @@
+[package]
+name = "qxp-planes"
+version = "0.1.0"
+description = "Server planes of qxp.2: Guichet (accounts, tokens), Poste (anonymous feed and objects), Vitrine (transparency log)"
+edition = "2021"
+license = "AGPL-3.0-only"
+rust-version = "1.91"
+publish = false
+# One test program, tests/all.rs: 89 of them took 25 minutes to build.
+autotests = false
+
+# ONE binary (`qxp`) and one service: the three planes and
+# the web client in one process; the separation stays in the code
+# (modules, keys) and in the database roles.
+[[bin]]
+name = "qxp"
+path = "src/main.rs"
+
+[[test]]
+name = "all"
+path = "tests/all.rs"
+
+[[bench]]
+name = "watch_routing"
+harness = false
+
+[[bench]]
+name = "deposit_hub"
+harness = false
+
+[[bench]]
+name = "feed_write"
+harness = false
+
+[[bench]]
+name = "issue_stall"
+harness = false
+
+[dependencies]
+qxp-web = { version = "0.1.0", path = "../qxp-web" }
+qxp-core = { version = "0.1.0", path = "../qxp-core", features = ["server"] }
+qxp-wire = { version = "0.1.0", path = "../qxp-wire" }
+# Media relay of calls, run by the Studio.
+qxp-pons = { version = "0.1.0", path = "../qxp-pons" }
+qxp-witness = { version = "0.1.0", path = "../qxp-witness" }
+
+# Same major versions as qxp-web (no duplicate HTTP stacks).
+axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio", "json", "query"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal"] }
+tower-http = { version = "0.6", default-features = false, features = ["cors"] }
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "macros", "migrate"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+tracing = "0.1"
+thiserror = "2"
+zeroize = "1"
+subtle = "2"
+hmac = "0.12"
+# Confusable skeleton of logins (UTS #39) for the hashed login key.
+unicode-security = "0.1.2"
+sha2 = "0.10"
+hex = "0.4"
+# No-follow flags for files written into the release directory.
+libc = "0.2"
+chacha20poly1305 = "0.10"
+# Issuer private operation of the Privacy Pass tokens (RFC 9474 BlindSign):
+# blinded, constant-time RSA of the system OpenSSL (libssl3). Used by the
+# Guichet only, never for TLS (rustls). The `rsa` crate is not constant time
+# (RUSTSEC-2023-0071), see guichet/issuer.rs.
+openssl = "0.10.81"
+# Operator database backups: HPKE (RFC 9180) with
+# the X-Wing hybrid KEM (ML-KEM-768 + X25519, draft-ietf-hpke-pq) and
+# ChaCha20-Poly1305, from rust-hpke (for the choice).
+hpke = { version = "=0.14.1", default-features = false, features = ["alloc", "getrandom", "mlkem", "x25519", "chacha", "hkdfsha2"] }
+
+# `qxp channel append`: a native client of the Poste's request plane.
+tokio-tungstenite = "0.24"
+async-trait = "0.1"
+futures = "0.3"
+# Streaming reader of the one release tar accepted by the SSH forced command.
+tar = { version = "0.4.44", default-features = false }
+
+# Binary only (same versions as qxp-web).
+clap = { version = "4.5", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+toml = "0.8"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[dev-dependencies]
+qxp-core = { version = "0.1.0", path = "../qxp-core", features = ["server", "hostile"] }
+# A real WebRTC member for the media tests (same build as Pons).
+str0m = { version = "=0.24.1", default-features = false, features = ["aws-lc-rs", "pii"] }
+tokio = { version = "1", features = ["full", "test-util"] }
+tokio-tungstenite = "0.24"
+async-trait = "0.1"
+futures = "0.3"
+# Web release tests of the `qxp` binary (tests/web_cli.rs).
+minisign = "0.10"
+uuid = { version = "1", features = ["v4"] }
+# Reads a persona record out of a stolen client state (tests/key_transparency.rs).
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+
+# Model tests of the shared counters (RUSTFLAGS="--cfg qxp_loom", see
+# src/limits.rs); not tokio's own `loom` cfg, which would switch tokio too.
+[target.'cfg(qxp_loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(qxp_loom)"] }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

@@ -1,2 +1,8 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Fixtures whose bytes are pinned
+*.bin binary
+*.state binary
+*.messages binary
+# Published word list, pinned by its SHA-256
+crates/qxp-core/src/data/eff_large_wordlist.txt -text

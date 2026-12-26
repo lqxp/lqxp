@@ -1,0 +1,96 @@
+# cargo-deny policy of the workspace (qxp-wire, qxp-core, qxp-core-wasm,
+# qxp-planes, qxp-web, qxp-vectors), with the exceptions these crates need, each with its
+# reason.
+#
+#   cargo deny check advisories bans licenses sources
+#
+# Every exception below carries a written reason. Do not add blanket
+# ignores: fix the dependency (usually `cargo update -p <crate>`) instead.
+
+[graph]
+# The server only ships for Linux (bare metal, Docker, Pelican). Restricting
+# the targets keeps Windows/WASI-only crates out of the license review.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    # The browser client (qxp-core-wasm, web worker).
+    "wasm32-unknown-unknown",
+]
+all-features = false
+
+[advisories]
+version = 2
+db-urls = ["https://github.com/rustsec/advisory-db"]
+# A yanked crate is a published "do not use": treat it like an advisory.
+yanked = "deny"
+# Add an ignore only with the advisory id, the reason it does not apply,
+# and the date it must be re-checked.
+ignore = [
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 only behind unused NIST/secp curves; 0.7 is patched" },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 AVX-512 backend is nightly-only; shipped builds use stable; 5.x is patched" },
+]
+
+[licenses]
+version = 2
+# Permissive licenses only. Each entry is used by at least one crate:
+# - MIT, Apache-2.0: the bulk of the ecosystem.
+# - BSD-3-Clause: subtle, matchit, encoding_rs.
+# - BSD-2-Clause: kamadak-exif, mutate_once (JPEG orientation of attachments).
+# - ISC: ring, rustls-webpki, untrusted.
+# - Unicode-3.0: ICU data tables (idna via url, unicode-ident).
+# - Zlib: foldhash.
+# - CDLA-Permissive-2.0: webpki-roots (Mozilla root store data).
+# - MPL-2.0: hpke-rs, hpke-rs-crypto, hpke-rs-rust-crypto (HPKE of OpenMLS).
+#   File-level copyleft: it only applies to those files, which are used
+#   unmodified from crates.io; MPL-2.0 is compatible with distributing the
+#   combined binaries under the AGPL-3.0 (MPL-2.0 §3.3), the source of the MPL files
+#   stays available upstream. Any modification of them must be published
+#   under MPL-2.0.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "BSD-2-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+    # Public-domain dedication: `bip39` and `bitcoin_hashes` (recovery
+    # words). No condition at all.
+    "CC0-1.0",
+]
+exceptions = [
+    { allow = ["AGPL-3.0-only"], crate = "qxp-core" },
+    { allow = ["AGPL-3.0-only"], crate = "qxp-core-wasm" },
+    { allow = ["AGPL-3.0-only"], crate = "qxp-planes" },
+    { allow = ["AGPL-3.0-only"], crate = "qxp-pons" },
+    { allow = ["AGPL-3.0-only"], crate = "qxp-vectors" },
+    { allow = ["AGPL-3.0-only"], crate = "qxp-web" },
+    { allow = ["AGPL-3.0-only"], crate = "qxp-wire" },
+    { allow = ["AGPL-3.0-only"], crate = "qxp-witness" },
+]
+confidence-threshold = 0.93
+
+[bans]
+# Duplicate major versions come from upstream crates (RustCrypto 0.10/0.11
+# generations, windows-sys). They are reported, not fatal.
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+deny = [
+    # TLS is rustls-only (reqwest, sqlx); native-tls would bring a second,
+    # system-dependent TLS stack into the binary.
+    { crate = "native-tls", reason = "TLS must stay on rustls" },
+    # OpenSSL (libcrypto) is linked for one purpose: the constant-time RSA
+    # private operation of the Privacy Pass issuer (qxp-planes). Only qxp-planes may use the `openssl`
+    # crate, and `openssl-sys` only through it; never for TLS.
+    { crate = "openssl", wrappers = ["qxp-planes"], reason = "issuer RSA only, in qxp-planes" },
+    { crate = "openssl-sys", wrappers = ["openssl"], reason = "only through the openssl crate" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

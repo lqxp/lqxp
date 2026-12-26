@@ -1,0 +1,39 @@
+[package]
+name = "qxp-vectors"
+version = "0.1.0"
+description = "Known-answer tests: NIST ACVP vectors for ML-KEM, ML-DSA, SLH-DSA and byte-equal cross-target vectors of the qxp-core facade (native, portable, WebAssembly)"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Portable software paths for crates that only offer a Cargo feature (the
+# others take `--cfg` flags, see scripts/check-vectors.sh).
+portable = ["sha2/force-soft"]
+
+[dependencies]
+qxp-core = { version = "0.1.0", path = "../qxp-core" }
+qxp-wire = { version = "0.1.0", path = "../qxp-wire" }
+# The exact implementations qxp-core and OpenMLS call (Cargo.lock).
+ml-kem = { version = "0.3.2", features = ["hazmat"] }
+ml-dsa = "0.1.2"
+slh-dsa = "=0.2.0"
+openmls_traits = "0.6.0"
+clatter = { version = "2.3.0", default-features = false, features = ["std", "use-chacha20poly1305", "use-sha", "use-25519"] }
+sha2 = "0.10"
+sframe = { version = "2.1.0", default-features = false, features = ["rust-crypto"] }
+zeroize = "1"
+serde_json = "1"
+hex = "0.4"
+base64 = "0.22"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.129"
+
+[lints]
+workspace = true

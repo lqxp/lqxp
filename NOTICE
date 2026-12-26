@@ -1,0 +1,11 @@
+QxChat server and protocol core
+Copyright (C) 2026 QxChat
+Licensed under the GNU Affero General Public License, version 3 only
+(SPDX: AGPL-3.0-only). The full text is in LICENSE.
+
+Third-party material keeps its own licence:
+- the EFF large wordlist (crates/qxp-core/src/data): CC BY 3.0 US;
+- NIST ACVP vectors (crates/qxp-vectors/data/acvp): see the notice there;
+- emoji-test.txt (crates/qxp-core/data): Unicode, Inc., terms in the file;
+- test vectors of other projects (crates/qxp-core/tests/data): sources and
+  licences in the README there.

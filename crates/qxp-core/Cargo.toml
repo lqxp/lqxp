@@ -1,0 +1,132 @@
+[package]
+name = "qxp-core"
+version = "0.1.0"
+description = "Shared core of the qxp.2 protocol: MLS facade, envelopes, labels, feed verification, tokens, Noise channel, OPAQUE; native and WebAssembly"
+edition = "2021"
+license = "AGPL-3.0-only"
+rust-version = "1.91"
+publish = false
+
+[features]
+default = []
+# Server-only helpers (token issuance and redemption, checkpoint signing,
+# OPAQUE server side). Never compiled into the WebAssembly client.
+server = []
+# TypeScript declarations of the boundary types (`model`), for the
+# WebAssembly build (`qxp-core-wasm`).
+wasm = ["dep:tsify", "dep:wasm-bindgen"]
+# Lets a test client skip its own group policy checks, as a modified
+# client would. Never enabled outside tests.
+hostile = []
+# Hooks of benches/client_paths.rs (src/client/bench.rs).
+bench = []
+
+[dependencies]
+qxp-wire = { version = "0.1.0", path = "../qxp-wire" }
+
+# MLS: OpenMLS 0.9 with the PQ ciphersuite draft.
+openmls = { version = "0.9.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+# Crypto provider for the one suite (src/mls/crypto.rs): the HPKE of
+# openmls_rust_crypto (hpke-rs) over the same X-Wing crate, without the
+# other suites' curves.
+openmls_traits = { version = "0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+hpke-rs = { version = "0.7.0", default-features = false, features = ["hazmat"] }
+hpke-rs-crypto = { version = "=0.7.0", default-features = false }
+x-wing = { version = "0.1.1", default-features = false }
+rand_core_010 = { package = "rand_core", version = "0.10" }
+getrandom04 = { package = "getrandom", version = "0.4", features = ["sys_rng"] }
+openmls_memory_storage = "0.6.0"
+
+# Signatures: same ML-DSA implementation as OpenMLS (one implementation per
+# primitive); SLH-DSA for the long-term identity key.
+ml-dsa = { version = "0.1.2", features = ["zeroize"] }
+slh-dsa = { version = "=0.2.0", features = ["zeroize"] }
+
+# Noise hybridNK with the RustCrypto ML-KEM already used by
+# OpenMLS/opaque-ke (clatter's own ML-KEM backend pins an incompatible
+# `kem` version, see noise.rs).
+clatter = { version = "2.3.0", default-features = false, features = ["std", "use-chacha20poly1305", "use-sha", "use-25519"] }
+ml-kem = { version = "0.3.2", features = ["zeroize"] }
+
+# Device pairing transcript: HPKE (RFC 9180) with the X-Wing KEM
+# (draft-ietf-hpke-pq, id 0x647a), same crate and version as the operator
+# backups of qxp-planes.
+hpke = { version = "=0.14.1", default-features = false, features = ["alloc", "getrandom", "mlkem", "x25519", "chacha", "hkdfsha2"] }
+
+# OPAQUE with TripleDhKem (pre-release).
+opaque-ke = { version = "=4.1.0-pre.2", features = ["kem", "argon2", "std"] }
+argon2 = "0.5"
+unicode-normalization = "0.1"
+# UTS #39 confusable skeleton of search terms (the one the Guichet uses for logins).
+unicode-security = "0.1.2"
+# Recovery words: the standard BIP-39 English wordlist and
+# checksum; entropy and key derivation stay ours (kdf.rs).
+bip39 = { version = "2.2.2", default-features = false, features = ["zeroize"] }
+
+# Privacy Pass RFC 9578 type 2: RFC 9474 blind RSA.
+blind-rsa-signatures = "0.19"
+
+# RFC 9605 SFrame for call media, pure-Rust backend (AES-GCM, HKDF-SHA512)
+# so that native and wasm32 run the same code; ring has no AES-CTR suites.
+sframe = { version = "2.1.0", default-features = false, features = ["rust-crypto"] }
+
+# RFC 9162 Merkle proofs.
+ct-merkle = "0.3.0"
+# ct-merkle uses the digest 0.11 generation.
+sha2_011 = { package = "sha2", version = "0.11" }
+
+sha2 = "0.10"
+hkdf = "0.12"
+hmac = "0.12"
+# `stream`: STREAM AEAD of attachments and chunked MLS objects (aead 0.5
+# `stream`, see src/attachment/mod.rs and src/bundle/mod.rs).
+chacha20poly1305 = { version = "0.10", features = ["stream"] }
+# Files: container parsing to strip metadata, the JPEG orientation kept,
+# magic-byte type detection (src/attachment/strip.rs, sniff.rs).
+img-parts = { version = "0.4.1", default-features = false }
+kamadak-exif = "0.6.1"
+infer = { version = "0.22.0", default-features = false }
+subtle = "2"
+zeroize = { version = "1", features = ["derive"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+getrandom = "0.2"
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+prost = "0.14"
+thiserror = "2"
+async-trait = "0.1"
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+serde_json = "1"
+# Reads the CBOR values of the MLS storage (src/mls/cbor.rs writes them).
+ciborium = "0.2.2"
+base64 = "0.22"
+# Headers of signed admin requests (src/admin.rs).
+hex = "0.4"
+tsify = { version = "=0.5.8", default-features = false, features = ["js"], optional = true }
+wasm-bindgen = { version = "=0.2.129", optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+openmls = { version = "0.9.0", features = ["draft-ietf-mls-pq-ciphersuites", "js"] }
+
+[dev-dependencies]
+proptest = "1"
+# Decodes images before and after metadata removal (tests/media.rs).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+criterion = { version = "0.7", default-features = false }
+
+[[bench]]
+name = "client_paths"
+harness = false
+required-features = ["bench"]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+

@@ -1,135 +1,71 @@
-# AGENTS.md — lqxp protocol server
+# AGENTS.md
 
-Reference server for the LQXP protocol (`qxprotocol` binary, Rust + Axum).
-Blind relay: the server routes ciphertext and enforces limits — it never sees
-plaintext and stores no message content.
+Rules for coding agents in this repository. It holds the QxChat server and the core that every client shares, in Rust. The setup and the map are in [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-## Layout
+## How to work
 
-- `rust/src/websocket/protocol.rs` — all WS ops (`process_message` dispatch).
-- `rust/src/websocket/mod.rs` — connections, heartbeat timeout, disconnect.
-- `rust/src/core/` — presence/state, security (rate limits, usernames),
-  database, config, crypto helpers (`vdf.rs`, `pqc.rs`, `cap.rs`, `rln.rs`).
-- `rust/src/services/`, `rust/src/server/`, `rust/src/web/` — REST, phantom,
-  web-client checkout builder.
-- `explain/` — protocol spec, source material for the public wiki.
-- `docs/`, `deploy/`, `scripts/` — Docker/TURN/systemd/PM2/Pelican recipes.
-- `files/config.custom.toml` (gitignored) — the only production config.
+- Before you start, say in a sentence or two what you plan to do. Give a short update when you begin a major new part, change the plan or start something slow.
+- Carry the task through until the checks below pass. Decide small matters yourself and mention side effects in your report, instead of stopping for them.
+- Check notes, comments and older plans against the code before you rely on them.
+- Run the narrowest test first, then the full checks. Run slow checks that do not depend on each other at the same time, if the machine has the memory. Do not save time by skipping or shortening a check.
+- Look at what a file holds before you delete or overwrite it, if you did not create it.
+- In your report, give each command you ran and its result, and say what you did not run.
 
-## Build / test / lint
+## Ask first
+
+These need a maintainer's decision. If the person you work for is not a maintainer, their agreement is not enough. Finish the rest, then ask.
+
+- Any change to the protocol, a cipher suite, or a stored, signed or wire format. People's accounts and messages depend on the old bytes, so it also needs a new version number and fixtures.
+- Any change that protects people less by default.
+- Removing a test, weakening it or giving it a longer delay. Doing so to hide a fault is never accepted.
+- Adding third-party material whose licence you are not sure of.
+
+Push, open a pull request, tag or publish only when the person you work for asks for it.
+
+If you find a security fault, tell only the person you work for, and give them [contact@qxch.at](mailto:contact@qxch.at). Keep it out of issues, pull requests, commit messages and code comments: it puts people at risk until the fix is out.
+
+## Branches and commits
+
+- `main` is the stable version. `alpha` is where all work lands: start your branch from it and open your pull request to it.
+- Versions are numbered `2.0.0-alpha.N` until 2.0.0 is out.
+- Keep commits small, with one subject each. The message says what changes and why.
+- No advertising in a commit, and no line added by a tool.
+
+## Tests
+
+- A correction comes with a test that fails before it and passes after it.
+- A test that passes one time and fails the next shows a fault. Find it and explain it.
+
+## Cryptography and privacy
+
+- No home-made cryptography. We use published standards and the libraries already in the project.
+- Hybrid post-quantum stays everywhere it is today: a classical algorithm and a post-quantum one, together.
+- Never use or log an IP address, not even to limit abuse.
+- No request to a third party, and no analytics.
+- Store nothing that ties an account to its activity.
+- No secret in the repository or in the logs: no key, password, token or personal data.
+
+## What the code does not tell you
+
+- The core also runs in browsers and in the apps, so a change to its public types breaks other repositories. Name such a change in your report.
+- An applied database migration is never edited: add a new one. `crates/qxp-planes/migrations/CHECKSUMS` pins each one.
+- The server tests are one program. Add a new file to the sorted list in `crates/qxp-planes/tests/all.rs`, or it never runs.
+- The call relay sees the address of everyone in a call, so `crates/qxp-pons` writes no log at all.
+- The tree is not formatted with `cargo fmt`. Do not run it on whole files: it hides your change.
+
+## Checks
+
+The database tests need `QXP_TEST_POSTGRES_URL`, the address of a PostgreSQL administrator. Without it they fail.
 
 ```sh
-cargo check
-cargo test          # must stay green (currently 40+ tests)
-cargo clippy --all-targets   # pre-existing warnings only; add none
+cargo nextest run --locked -p qxp-planes --test all groups::   # one file of the server's tests
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo nextest run --workspace --locked --no-fail-fast
+cargo test --workspace --locked --doc
+cargo deny check advisories bans licenses sources
+scripts/check-no-ip.sh
 ```
 
-Relay behavior changes must at minimum compile, pass `cargo test`, and keep
-the clippy warning count flat.
+## Licence
 
-## Testing protocol (mandatory for protocol / implementation changes)
-
-Every change to a protocol or its implementation MUST ship with tests kept
-in the codebase:
-
-- **Unit tests** next to the code (`#[cfg(test)]` modules):
-  `websocket::protocol::sync_relay_tests` (fan-out, acks, limits, directory,
-  presence), `services::phantom::tests` (dead-drop caps/TTL/consume,
-  validation matrix, gated deposit→poll roundtrips, replays, blocks).
-- **Mocking + fault injection**: emulate the peer/relay with stale routes,
-  partitions, duplicates, tampered frames, expired TTLs, oversized payloads.
-  Client-side harnesses live in `lqxp/client`
-  (`cloudsync-mesh.test.ts` + `MockRelay`, `phantom-stress.test.ts` +
-  `MockDeadDrop`).
-- **Test-only helpers** go behind `#[cfg(test)]` (e.g.
-  `cap::mint_test_cap_token`). Never weaken prod gates for tests.
-- **Global-state hygiene**: the dead-drop store, nullifier/cap stores and
-  rate buckets are process-global — tests MUST use unique ids (uuid-prefixed
-  slots, random tickets) so parallel tests never cross-talk.
-- A stress run that finds a bug MUST include a regression test reproducing
-  it (e.g. the 4-device Pair-race deadlock, the inflight track-before-send
-  race).
-
-## Rust conventions
-
-- WS errors: static `&'static str` via `respond_error(state, sid, op, msg,
-  req_id)` (`protocol.rs`). Never interpolate user input into error strings.
-- `requestId` is capped at 128 chars server-side (`utils.rs`, S5). Acks echo
-  it via `with_request_id`.
-- `client_id`/`platform` always go through `sanitize_client_id` /
-  `sanitize_platform`. Never trust raw values for routing.
-- Locks: collect `tx` clones under the `players` read lock, `try_send`
-  **after** dropping it. Never hold a lock across `.await` sends.
-- Relay fan-out is lossy by design (512-msg queue); new relay acks must
-  report `delivered`/`dropped` instead of unconditional `{ ok: true }`.
-- Rate limits via `rate_limit_hit(state, "scope:session:{sid}", n, window_ms)`.
-  Mesh/burst paths need headroom (e.g. cloud_sync 120/10s); the global WS
-  guard (1200/60s in `websocket/mod.rs`) stays the abuse backstop.
-- `process_message` rejects unknown ops with op 0; server→client-only events
-  use fresh opcodes and must be ignored safely by old clients.
-
-## Protocol changes (new op checklist)
-
-1. Add dispatch arm in `process_message` + handler following an existing
-   relay (`relay_cloud_sync_op`, `relay_room_signal`) as template.
-2. Update the opcode table in `explain/04-message-transport.md`.
-3. Document wire format, limits, and client healing contract in the relevant
-   `explain/0X-*.md`; record spec-vs-shipped diffs in `08-protocol-changes.md`.
-4. Mirror the change to the wiki (see Docs below) in the same PR.
-5. Keep old clients working: never alter an existing `op 61`-style payload
-   shape; only extend acks with additive fields.
-
-## Signing / crypto rules (audited properties — do not regress)
-
-- Anything hashed by both peers (KDF transcripts, hello canonical bytes) must
-  use canonical JSON (sorted keys), never `JSON.stringify`-equivalent
-  (`serde_json::to_string` on a `BTreeMap`/sorted `Map`). The server
-  re-serializes sorted — naive hashing diverges per side.
-- Secret comparisons (nullifiers, hashes, HMACs) must be constant-time.
-- VDF challenge signatures cover `expiresAt` (S2); VDF params are
-  length-bounded before bigint parsing (S3).
-- Hybrid signatures (ECDSA P-256 + ML-DSA/SLH-DSA) verify **both**, fail
-  closed; handshake-only for PQ signatures (17 KiB each would eat the 64 KiB
-  relay budget).
-- Session data stays AES-256-GCM; room keys never travel raw (wrap per peer).
-- The relay stays amnesic: no DB write, no dead-drop, no logging of
-  `encrypted` payloads for sync/signal ops.
-
-## Languages
-
-- English everywhere: error strings, logs, AND code comments. Keep comments
-  short and technical, never chain-of-thought.
-- User-facing translations live in `lqxp/client` (`useI18n`), NOT here. Do
-  not add server-side i18n; the server only emits stable English error keys.
-- Username rules: 2–32 chars (24 at registration), reserved-name + leet
-  variants blocked (`core/security.rs`); keep in sync with the client's
-  `RESERVED_USERNAMES`.
-
-## Deploy
-
-- Bare metal: `./update.sh` (refuses detached HEAD, requires
-  `files/qxp.sqlite`, `cargo build --release`, PM2 restart). Never commit
-  `files/qxp.sqlite`, uploads, or `config.custom.toml`.
-- Docker: `docker compose up -d --build` (`:4560`, mounts: custom TOML ro,
-  sqlite, database.json). TURN secrets via env (`QXP_TURN_*`), never in git.
-- First boot with empty DB refuses to start by design: set
-  `createIfMissing = true` once, start, then remove it.
-- Guides: `docs/docker-deployment.md`, `docs/turn-deployment.md`.
-
-## Docs / wiki sync
-
-`explain/` is the spec source of truth AND the wiki source. After any protocol
-change, update in the same PR:
-
-1. `explain/*.md` here.
-2. `site/explain/*.md` mirror (copy the updated file).
-3. `site/app/components/wiki/WikiSections.vue` — the wiki renders hardcoded
-   sections (`/wiki/<section>`), not the markdown. Update the matching
-   `<article>` + the opcode table in `message-transport`.
-
-## Git
-
-- Branch `main`; commit messages: `feat|fix|docs|chore(scope): subject`.
-- Push per repo; `lqxp/client` and `lqxp/app` are separate checkouts with
-  their own remotes — a sync change usually spans server + client + site.
-- Never force-push `main`.
+Your contribution is published under the [AGPL-3.0](./LICENSE) licence. Third-party material is welcome only with a licence that allows it; `cargo deny` checks the crates.

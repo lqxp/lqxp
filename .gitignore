@@ -42,9 +42,37 @@ deploy/turn/credentials.env
 deploy/turn/certs/
 files/database.json
 package-lock.json
-.codex
 target
 serve.public
 files/qxp.sqlite
 files/uploads
 rust/files/qxp.sqlite
+crates/qxp-core-wasm/pkg/
+files/secrets/
+# production deployment state written by bootstrap.sh (secrets, keys)
+deploy/production/data/
+
+# Local only (never committed): build output, test leftovers, downloads
+/target/
+**/target/
+*.profraw
+*.profdata
+perf.data*
+flamegraph*.svg
+/scratch*/
+/tmp/
+*.orig
+*.rej
+*.bak
+# Downloaded reference documents (IETF drafts, papers): keep on the PC, not in git
+/draft-*.txt
+/rfc*.txt
+/*.pdf
+# Fuzz corpora and crash artifacts
+fuzz/corpus/
+fuzz/artifacts/
+crates/*/fuzz/corpus/
+crates/*/fuzz/artifacts/
+# Test databases and dumps
+*.dump
+*.sqlite-journal

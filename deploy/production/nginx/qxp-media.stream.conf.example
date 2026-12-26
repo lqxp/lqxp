@@ -1,0 +1,63 @@
+# Native media streams of app members (Pons, transport "native"), NOT
+# deployed: nginx.conf does not include this file yet.
+#
+# App members that call through Tor cannot use UDP. They open one TLS 1.3
+# stream to port 443 with ALPN `qxp-media/1`, present the 32-byte token the
+# Studio gave them, then carry whole SFrame frames (crates/qxp-pons/src/native.rs).
+# Port 443 because almost every Tor exit allows it; another port would lose exits.
+#
+# To share 443 with the web and the planes, a stream server reads the ALPN of
+# each ClientHello without ending TLS (ssl_preread, $ssl_preread_alpn_protocols:
+# comma-separated, nginx >= 1.13.10) and passes the connection on:
+#   - qxp-media/1 to the media TLS server below, which ends TLS (ssl_alpn,
+#     nginx >= 1.21.4) and connects in clear to qxp's `[media] native_listen`;
+#   - anything else to the http server of qxp.conf.template, whose
+#     `listen 443 ssl default_server;` becomes `listen 127.0.0.1:8443 ssl default_server;`.
+# Sources: https://nginx.org/en/docs/stream/ngx_stream_ssl_preread_module.html
+# and https://nginx.org/en/docs/stream/ngx_stream_ssl_module.html.
+#
+# Addresses: nothing here logs, and qxp never reads the peer address of a
+# native stream (it is nginx's own anyway). Pons bounds the streams waiting for
+# their token (MAX_PENDING_HELLO, the oldest closed first) and closes them after 10 s.
+#
+# qxp side, in the [media] section of its configuration:
+#   native_listen = "0.0.0.0:7444"   # inside the container network only, never published
+
+stream {
+    error_log /dev/stderr emerg;
+    access_log off;
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=5s ipv6=off;
+
+    map $ssl_preread_alpn_protocols $qxp_tls_route {
+        ~(^|,)qxp-media/1(,|$)  127.0.0.1:8444;
+        default                 127.0.0.1:8443;
+    }
+
+    server {
+        listen 443;
+        ssl_preread on;
+        proxy_pass $qxp_tls_route;
+        proxy_connect_timeout 5s;
+    }
+
+    upstream qxp_media { zone qxp_media 64k; server qxp:7444 resolve; }
+
+    server {
+        listen 127.0.0.1:8444 ssl;
+        ssl_certificate     /etc/nginx/tls/fullchain.pem;
+        ssl_certificate_key /etc/nginx/tls/privkey.pem;
+        # Same rules as the web front: TLS 1.3, hybrid ML-KEM group only, no
+        # resumption (a resumed session would link two calls of one device).
+        ssl_protocols TLSv1.3;
+        ssl_ecdh_curve ${QXP_TLS_GROUPS};
+        ssl_session_cache off;
+        ssl_session_tickets off;
+        ssl_alpn qxp-media/1;
+        proxy_pass qxp_media;
+        # Voice stops in silence (DTX), but a signed statement leaves every second:
+        # a silent minute means the call is gone. Without that statement, a muted
+        # member who hears nobody would be cut here.
+        proxy_timeout 60s;
+        tcp_nodelay on;
+    }
+}

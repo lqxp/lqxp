@@ -1,0 +1,51 @@
+[package]
+name = "qxp-wire-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+qxp-wire = { path = ".." }
+
+# Standalone: not part of the server workspace (needs nightly + libFuzzer).
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "decode_message"
+path = "fuzz_targets/decode_message.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_bodies"
+path = "fuzz_targets/decode_bodies.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "body_roundtrip"
+path = "fuzz_targets/body_roundtrip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "message_roundtrip"
+path = "fuzz_targets/message_roundtrip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "studio_bodies"
+path = "fuzz_targets/studio_bodies.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,31 @@
+[package]
+name = "qxp-web-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+qxp-web = { path = ".." }
+axum = { version = "0.7", default-features = false }
+
+# Standalone: not part of the server workspace (needs nightly + libFuzzer).
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "web_manifest"
+path = "fuzz_targets/web_manifest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "web_runtime_config"
+path = "fuzz_targets/web_runtime_config.rs"
+test = false
+doc = false
+bench = false

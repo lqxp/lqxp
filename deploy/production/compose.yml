@@ -1,0 +1,124 @@
+# Production deployment: ONE service `qxp` (the qxp.2
+# planes Guichet, Poste, Vitrine and the signed web client under /app, in one
+# process), ONE PostgreSQL database with a schema and a role per plane, and
+# nginx (TLS). See README.md for the first start and operations.
+#
+#   cp .env.example .env            # then fill every value
+#   ./bootstrap.sh                  # keys, configuration, web release
+#   docker compose up -d
+#
+# Every service runs as uid 10001, read-only root file system, no
+# capabilities; only nginx publishes ports. Bind mounts carry `z`: on an
+# SELinux host (Fedora, RHEL) they are labelled for containers, elsewhere
+# the option does nothing.
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp"]
+  restart: unless-stopped
+  logging: &logging
+    # Logs are never persisted. Set QXP_LOG_DRIVER=journald with
+    # Storage=volatile in journald.conf to read them in RAM (journalctl).
+    driver: ${QXP_LOG_DRIVER:-none}
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:18-alpine}
+    restart: unless-stopped
+    # FATAL and PANIC only: LOG ranks above ERROR in log_min_messages, so
+    # "warning" still printed the listen addresses at start. No failed
+    # statement text, no DETAIL (a unique violation prints the values).
+    command: ["postgres", "-c", "log_min_messages=fatal", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic"]
+    environment:
+      POSTGRES_USER: qxp_admin
+      # No database named after the user: the only database besides the
+      # maintenance one is `qxp`, created by init.sh.
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin
+      QXP_DB_PASSWORDS_DIR: /run/secrets
+    secrets: [pg_admin, pg_guichet, pg_poste, pg_vitrine]
+    volumes:
+      # PostgreSQL 18 images keep PGDATA in /var/lib/postgresql/18/docker.
+      - pgdata:/var/lib/postgresql
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-qxp.sh:ro,z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qxp_admin -d qxp"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  qxp:
+    <<: *hardening
+    image: ${QXP_IMAGE:-qxp:latest}
+    command: ["qxp", "serve", "--config", "/etc/qxp/planes.toml", "--web", "--listen", "0.0.0.0:8090"]
+    # One descriptor per connection: 40 000 feed, 8 192 Poste and 4 096
+    # Guichet connections at most (planes.toml caps), plus the database
+    # pools. Without this the limit is whatever the Docker daemon passes
+    # on, as low as 1 024 on some hosts.
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    environment:
+      RUST_LOG: ${RUST_LOG:-warn}
+      QXP_ROOT: /app
+      PRODUCTION: "1"
+    depends_on:
+      postgres: { condition: service_healthy }
+    volumes:
+      - ./data/planes/planes.toml:/etc/qxp/planes.toml:ro,z
+      - ./data/planes/keys:/etc/qxp/keys:ro,z
+      # What the local witness last cosigned (`witness_state_dir`): written
+      # before each cosignature, so it survives restarts with the database.
+      - ./data/planes/witness:/var/lib/qxp/witness:z
+      - ./data/web/config.custom.toml:/app/files/config.custom.toml:ro,z
+      - ./data/web/qxp2-client.json:/app/files/qxp2-client.json:ro,z
+      - ./data/web/releases:/app/web:z
+      # Encrypted database backups (`qxp db-backup --out-dir /app/backups`).
+      - ./data/backups:/app/backups:z
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/v2/guichet/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+  nginx:
+    image: ${NGINX_IMAGE:-nginx:1.30-alpine}
+    restart: unless-stopped
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    depends_on:
+      qxp: { condition: service_healthy }
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTP_PORT:-80}:80"
+    environment:
+      QXP_DOMAIN: ${QXP_DOMAIN}
+      QXP_PUBLIC_HOST: ${QXP_PUBLIC_HOST:-${QXP_DOMAIN}}
+      # ML-KEM needs OpenSSL >= 3.5: the nginx 1.30.6 image runs 3.5.9.
+      # Two hybrid groups, no classical fallback: a client offers both,
+      # the server picks. SecP384r1MLKEM1024 exists in OpenSSL 3.5 and is
+      # what Chrome offers besides X25519MLKEM768.
+      QXP_TLS_GROUPS: ${QXP_TLS_GROUPS:-X25519MLKEM768:SecP384r1MLKEM1024}
+      # NGINX_LOCAL_RESOLVERS for the `resolver` of qxp.conf.template.
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro,z
+      # Refuses a QXP_TLS_GROUPS without ML-KEM before nginx starts.
+      - ./nginx/05-tls-groups.sh:/docker-entrypoint.d/05-tls-groups.sh:ro,z
+      # The image's default site logs client addresses: replaced by nothing.
+      - ./nginx/empty.conf:/etc/nginx/conf.d/default.conf:ro,z
+      - ./nginx/qxp.conf.template:/etc/nginx/templates/qxp.conf.template:ro,z
+      - ${TLS_DIR:-./data/tls}:/etc/nginx/tls:ro,z
+    logging: *logging
+
+secrets:
+  pg_admin: { file: ./data/secrets/pg_admin }
+  pg_guichet: { file: ./data/secrets/pg_guichet }
+  pg_poste: { file: ./data/secrets/pg_poste }
+  pg_vitrine: { file: ./data/secrets/pg_vitrine }
+
+volumes:
+  pgdata:

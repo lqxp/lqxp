@@ -1,39 +1,71 @@
-[package]
-name = "qxprotocol"
-version = "1.0.0"
+# One Cargo workspace for every Rust crate of the repository (one lock file,
+# one target directory): the qxp.2 protocol crates and the web server. The
+# apps and their bindings (qxp-ffi) live in the app repository.
+[workspace]
+members = [
+    "crates/qxp-wire",
+    "crates/qxp-core",
+    "crates/qxp-core-wasm",
+    "crates/qxp-planes",
+    "crates/qxp-web",
+    "crates/qxp-vectors",
+    "crates/qxp-pons",
+    "crates/qxp-witness",
+]
+# The fuzz crates have their own lock files and nightly toolchain (cargo fuzz).
+exclude = ["crates/qxp-wire/fuzz", "crates/qxp-core/fuzz"]
+resolver = "2"
+
+[workspace.package]
 edition = "2021"
+license = "AGPL-3.0-only"
+rust-version = "1.94"
 
-[[bin]]
-name = "qxprotocol"
-path = "rust/src/main.rs"
+[workspace.lints.rust]
+unsafe_code = "forbid"
 
-[dependencies]
-async-trait = "0.1"
-argon2 = "0.5"
-axum = { version = "0.7", features = ["multipart", "ws"] }
-base64 = "0.22"
-bip39 = "2"
-futures-util = "0.3"
-hmac = "0.12"
-http = "1"
-mime_guess = "2"
-ml-dsa = "0.1"
-ml-kem = { version = "0.3", features = ["getrandom"] }
-num-bigint = { version = "0.4", features = ["rand"] }
-num-traits = "0.2"
-p256 = { version = "0.13", features = ["ecdsa"] }
-rand = "0.8"
-regex = "1"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "gzip"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-sha2 = "0.10"
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "sqlite", "postgres", "macros"] }
-subtle = "2"
-tokio = { version = "1", features = ["full"] }
-toml = "0.8"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
-tower-http = { version = "0.6", features = ["cors"] }
-url = "2"
-uuid = { version = "1", features = ["v4"] }
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+# Cryptographic dependencies (RSA key generation, SLH-DSA, ML-KEM) are far
+# too slow unoptimized for the integration tests.
+[profile.dev.package."*"]
+opt-level = 2
+
+# Generic code is compiled in the crate that instantiates it: the SLH-DSA,
+# ML-DSA, MLS and SHA-2 code that qxp-core calls is built at qxp-core's
+# opt-level, not at the dependency's. At opt-level 0 one SLH-DSA-SHA2-128s
+# signature takes 5.7 s instead of 0.26 s, and each Planes::start in the
+# tests signs five log heads. Test builds only: debug assertions and
+# overflow checks stay on; `cargo build` keeps qxp-core unoptimised.
+[profile.test.package.qxp-core]
+opt-level = 2
+
+# Test binaries keep file:line in backtraces and drop the rest of the
+# DWARF: a test binary of 184 MB instead of 515 MB.
+[profile.test]
+debug = "line-tables-only"
+
+[profile.release]
+# Whole-program optimisation for the shipped binaries.
+lto = true
+codegen-units = 1
+# Arithmetic overflow is a bug, also in release builds.
+overflow-checks = true
+# Drop DWARF debug info but keep the symbol table: panic backtraces in the
+# server logs stay readable.
+strip = "debuginfo"
+# `panic = "unwind"` (the default) is kept on purpose: tokio contains a panic
+# to the task that raised it; with `abort`, one panicking request handler
+# would take every connected session down with it.
+
+# The release test suite: the release code generation and checks (overflow
+# checks, no debug assertions, unwind) without the whole-program link, which
+# is done once per test binary and dominated the suite's build time. The
+# shipped binaries keep `--release` and its LTO.
+[profile.release-test]
+inherits = "release"
+lto = "off"
+codegen-units = 16

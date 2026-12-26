@@ -1,39 +1,22 @@
+# Development configuration of `qxp-web` (see config.example.toml): a
+# release built and signed on this machine. Fill in the version and both public keys, then
+# `qxp web install <archive>`; or set LQXP_SKIP_WEB_PREPARE=1 to serve
+# [network].publicDir from disk instead.
 [api]
 
-domain = ""
+domain = "127.0.0.1"
 publicDomain = ""
 port = 4560
-adminPassword = ""
 
 [web]
 
-repo = "https://github.com/lqxp/client.git"
-directory = "web"
-fresh = true
-tag = ""
+source = "release"
+version = ""
+publicKey = ""
+slhPublicKey = ""
 
 [network]
 
-heartbeatInterval = 3000
 latestVersion = ""
-publicDir = "web/dist"
+publicDir = "../client/dist"
 webchatIndex = "index.html"
-uploadDir = "files/uploads"
-uploadPublicBase = "/app/uploads"
-
-[rtc]
-
-relayOnly = true
-turnUrls = []
-turnUsername = ""
-turnCredential = ""
-
-[database]
-
-kind = "sqlite"
-url = "sqlite://files/qxp.sqlite"
-
-[security]
-
-adminIds = ["7289483668878565"]
-registerEnabled = true

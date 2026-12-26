@@ -1,0 +1,141 @@
+# TLS front of the qxp deployment (rendered by the nginx image from
+# QXP_DOMAIN and QXP_PUBLIC_HOST, the host[:port] browsers use).
+# Certificates: /etc/nginx/tls/fullchain.pem and privkey.pem.
+#
+# The application sets its own security headers (CSP, COOP, CORP, HSTS on
+# /app); nginx adds HSTS everywhere and never caches or logs request bodies.
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# No access log at all: even without addresses,
+# paths, times and connection durations are metadata.
+# nginx writes "client: <address>" into every request-related error line and
+# offers no way to drop it: the error log keeps only "emerg" (configuration
+# and startup failures, no client context). Health checks and the
+# applications' own logs (no addresses) cover operations.
+error_log /dev/stderr emerg;
+
+# One service: the `qxp` process serves the web client and
+# the three planes on one port; the location blocks below keep their own
+# rules (methods, timeouts, upgrades).
+# `qxp` is re-resolved (resolve, nginx >= 1.27.3): a restarted or crashed
+# container may come back with another address (measured with podman: every
+# request answered 502 after a restart when the name was resolved once).
+# The resolvers are the container's own (Docker 127.0.0.11, podman's
+# aardvark-dns), written by the image's 15-local-resolvers.envsh.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=5s ipv6=off;
+resolver_timeout 3s;
+upstream qxp_web     { zone qxp_web 64k;     server qxp:8090 resolve; keepalive 32; }
+upstream qxp_guichet { zone qxp_guichet 64k; server qxp:8090 resolve; }
+upstream qxp_poste   { zone qxp_poste 64k;   server qxp:8090 resolve; }
+upstream qxp_vitrine { zone qxp_vitrine 64k; server qxp:8090 resolve; keepalive 16; }
+
+server {
+    listen 80 default_server;
+    server_name _;
+    access_log off;
+    location / { return 301 https://${QXP_PUBLIC_HOST}$request_uri; }
+}
+
+server {
+    listen 443 ssl default_server;
+    # Off: Firefox up to 150 tries a WebSocket on the page's HTTP/2 connection
+    # first, then again without ML-KEM, which is refused here.
+    http2 off;
+    server_name ${QXP_DOMAIN};
+
+    ssl_certificate     /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    # Post-quantum key exchange only: TLS 1.3 with the hybrid
+    # groups X25519 + ML-KEM-768 and P-384 + ML-KEM-1024; a recorded
+    # session stays confidential against a future quantum computer.
+    # Clients without ML-KEM support (browsers before 2024, old WebViews)
+    # cannot connect. Never add X25519 for them: Firefox up to 150 would then
+    # use it for its WebSockets, without the post-quantum protection.
+    # The certificate is a different matter from the groups: the leaf key
+    # must be ECDSA P-384 or RSA >= 3072 and no CA key of the chain may be
+    # P-256 (Chrome drops P-256 CA keys on 15 March 2027); check.sh tls
+    # refuses such a chain.
+    ssl_protocols TLSv1.3;
+    ssl_ecdh_curve ${QXP_TLS_GROUPS};
+    ssl_prefer_server_ciphers off;
+    # No TLS resumption at all: a resumed session would link
+    # the account connection (Guichet) to anonymous deposits (Poste).
+    # Also: no long-lived ticket key to steal (forward secrecy).
+    ssl_session_cache off;
+    ssl_session_tickets off;
+
+    server_tokens off;
+    access_log off;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # No upload over HTTP: objects travel in Poste WebSocket frames. The only
+    # request bodies are witness cosignatures (a few KiB).
+    client_max_body_size 16k;
+    # Responses are streamed, never spooled to disk.
+    proxy_max_temp_file_size 0;
+
+    proxy_set_header Host $host;
+    # Client addresses are never forwarded: no service may use them.
+    proxy_set_header X-Real-IP "";
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header Forwarded "";
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_http_version 1.1;
+
+    location = / { return 302 /app/; }
+    location = /app { return 301 /app/; }
+
+    # Web client (signed release, CSP, runtime-config.json, release
+    # transparency document) and the public node status.
+    location /app/ {
+        limit_except GET HEAD { deny all; }
+        proxy_pass http://qxp_web;
+        proxy_set_header Connection "";
+    }
+    location = /status {
+        limit_except GET HEAD OPTIONS { deny all; }
+        proxy_pass http://qxp_web;
+        proxy_set_header Connection "";
+    }
+
+    # qxp.2 planes: binary WebSockets, sub-protocol qxp.2 passed through.
+    location = /v2/guichet/rpc {
+        proxy_pass http://qxp_guichet;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 120s;
+        proxy_buffering off;
+    }
+    location ~ ^/v2/poste/(rpc|feed)$ {
+        proxy_pass http://qxp_poste;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        # The feed stays open; checkpoints every few seconds keep it busy.
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+        proxy_buffering off;
+    }
+    # Public, read-only transparency log. Publication is internal only;
+    # independent witnesses POST their cosignatures (verified by the Vitrine,
+    # known witness keys only).
+    location = /v2/vitrine/publish { return 404; }
+    location = /v2/vitrine/cosign {
+        limit_except POST { deny all; }
+        proxy_pass http://qxp_vitrine;
+        proxy_set_header Connection "";
+    }
+    location /v2/vitrine/ {
+        limit_except GET HEAD OPTIONS { deny all; }
+        proxy_pass http://qxp_vitrine;
+        proxy_set_header Connection "";
+    }
+    # Health endpoints are for the orchestrator, not the internet.
+    location ~ ^/v2/[a-z]+/healthz$ { return 404; }
+    location = /healthz { return 404; }
+
+    location / { return 404; }
+}

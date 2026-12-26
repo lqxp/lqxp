@@ -1,0 +1,371 @@
+[package]
+name = "qxp-core-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+qxp-core = { path = ".." }
+qxp-wire = { path = "../../qxp-wire" }
+async-trait = "0.1"
+base64 = "0.22"
+chacha20poly1305 = "0.10"
+futures = { version = "0.3", default-features = false, features = ["std"] }
+hex = "0.4"
+opaque-ke = { version = "=4.1.0-pre.2", default-features = false }
+prost = "0.14"
+serde_json = "1"
+slh-dsa = "=0.2.0"
+sframe = { version = "2.1.0", default-features = false, features = ["rust-crypto"] }
+zeroize = "1"
+
+# Standalone: not part of the server workspace (needs nightly + libFuzzer).
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "state_blob"
+path = "fuzz_targets/state_blob.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "client_config"
+path = "fuzz_targets/client_config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "signed_config"
+path = "fuzz_targets/signed_config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "backup_open"
+path = "fuzz_targets/backup_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qr_invite"
+path = "fuzz_targets/qr_invite.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "recovery_words"
+path = "fuzz_targets/recovery_words.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "log_entry"
+path = "fuzz_targets/log_entry.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "log_view"
+path = "fuzz_targets/log_view.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "checkpoint"
+path = "fuzz_targets/checkpoint.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "merkle_proofs"
+path = "fuzz_targets/merkle_proofs.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "feed_verifier"
+path = "fuzz_targets/feed_verifier.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "noise_handshake"
+path = "fuzz_targets/noise_handshake.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opaque_messages"
+path = "fuzz_targets/opaque_messages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "privacy_pass"
+path = "fuzz_targets/privacy_pass.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "proto_messages"
+path = "fuzz_targets/proto_messages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "signatures"
+path = "fuzz_targets/signatures.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "app_content"
+path = "fuzz_targets/app_content.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "attachment_manifest"
+path = "fuzz_targets/attachment_manifest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "message_store"
+path = "fuzz_targets/message_store.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "channel_entry"
+path = "fuzz_targets/channel_entry.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "channel_checkpoint"
+path = "fuzz_targets/channel_checkpoint.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "channel_append"
+path = "fuzz_targets/channel_append.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "channel_item"
+path = "fuzz_targets/channel_item.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "channel_verifier"
+path = "fuzz_targets/channel_verifier.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "transfer_record"
+path = "fuzz_targets/transfer_record.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "call_header"
+path = "fuzz_targets/call_header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "media_strip"
+path = "fuzz_targets/media_strip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "call_announcement"
+path = "fuzz_targets/call_announcement.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "call_digests"
+path = "fuzz_targets/call_digests.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bundle_manifest"
+path = "fuzz_targets/bundle_manifest.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_body"
+path = "fuzz_targets/text_body.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "edit_body"
+path = "fuzz_targets/edit_body.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reaction_body"
+path = "fuzz_targets/reaction_body.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "receipt_body"
+path = "fuzz_targets/receipt_body.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "profile_body"
+path = "fuzz_targets/profile_body.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "expiry_body"
+path = "fuzz_targets/expiry_body.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "media_sniff"
+path = "fuzz_targets/media_sniff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "search_terms"
+path = "fuzz_targets/search_terms.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "app_release_index"
+path = "fuzz_targets/app_release_index.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "call_signals"
+path = "fuzz_targets/call_signals.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "policy_decode"
+path = "fuzz_targets/policy_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mls_messages"
+path = "fuzz_targets/mls_messages.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sealed_payloads"
+path = "fuzz_targets/sealed_payloads.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "app_vault"
+path = "fuzz_targets/app_vault.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "household_pairing"
+path = "fuzz_targets/household_pairing.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "voice_memo"
+path = "fuzz_targets/voice_memo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "feature_content"
+path = "fuzz_targets/feature_content.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ker_ops"
+path = "fuzz_targets/ker_ops.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "member_cert"
+path = "fuzz_targets/member_cert.rs"
+test = false
+doc = false
+bench = false
